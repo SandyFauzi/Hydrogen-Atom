@@ -42,7 +42,7 @@ function main()
 
     else
         # === MODE STATIS (volume/iso/scatter via GPU grid) ===
-        use_gpu = CUDA.functional()
+        use_gpu = CUDA_OK && CUDA.functional()
         
         if use_gpu
             println("\n🟢 GPU terdeteksi: $(CUDA.name(CUDA.device()))")

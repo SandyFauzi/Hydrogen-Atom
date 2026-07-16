@@ -42,9 +42,15 @@ function sample_particles(n::Int, l::Int, m::Int, N_particles::Int)
                 xs[collected] = r * sin(theta) * cos(phi)
                 ys[collected] = r * sin(theta) * sin(phi)
                 zs[collected] = r * cos(theta)
-                probs[collected] = p / max_prob
+                # Warna pakai |psi|^2 lokal; pdf gabungan (r^2 sin theta) bikin
+                # partikel dekat sumbu z gelap -> celah palsu di visual
+                probs[collected] = probability_density(n, l, m, r, theta, phi)
             end
         end
+    end
+    max_d = maximum(probs)
+    if max_d > 0.0
+        probs .= (probs ./ max_d) .^ 0.4
     end
     return xs, ys, zs, probs
 end
@@ -114,8 +120,10 @@ function render_orbital_dynamic(n::Int, l::Int, m::Int; N_particles::Int=50000)
     sin_th = sin.(thetas)
     cos_th = cos.(thetas)
 
-    omega_scale = 0.02 * sign(m)
-    omegas = Float64[clamp(omega_scale / max(rs[i]^2 * sin_th[i]^2, 0.01), -0.08, 0.08) for i in 1:N_particles]
+    # Kecepatan sudut Bohmian: omega = hbar*m / (mu * r^2 sin^2(theta)), skala dan clip proporsional m
+    omega_scale = 0.02 * m
+    omega_max = 0.08 * abs(m)
+    omegas = Float64[clamp(omega_scale / max(rs[i]^2 * sin_th[i]^2, 0.01), -omega_max, omega_max) for i in 1:N_particles]
     r_max_vis = Float64(n^2) * 4.0
 
     # ===== FIGURE: LScene fullscreen + thin HUD bars =====
@@ -200,7 +208,7 @@ function render_orbital_dynamic(n::Int, l::Int, m::Int; N_particles::Int=50000)
             cos_th[target] = clamp(pz / r_new, -1.0, 1.0)
             sin_th[target] = sqrt(1.0 - cos_th[target]^2)
             phis[target] = atan(py, px)
-            omegas[target] = clamp(omega_scale / max(r_new^2 * sin_th[target]^2, 0.01), -0.08, 0.08)
+            omegas[target] = clamp(omega_scale / max(r_new^2 * sin_th[target]^2, 0.01), -omega_max, omega_max)
         end
 
         notify(positions)

@@ -1,5 +1,12 @@
-using CUDA
 using Dates
+
+# CUDA opsional: mesin tanpa NVIDIA tetap bisa jalankan benchmark CPU
+const CUDA_OK = try
+    @eval using CUDA
+    true
+catch
+    false
+end
 
 function assoc_laguerre(n::Int, alpha::Float64, x::Float64)
     L_prev = 1.0
@@ -72,6 +79,9 @@ function psi_nlm(n::Int, l::Int, m::Int, r::Float64, theta::Float64, phi::Float6
     return R * Y_re, R * Y_im
 end
 
+if CUDA_OK
+@eval begin
+
 function kernel_density(density, phase, axis, n::Int32, l::Int32, m::Int32, N::Int32)
     ix = (blockIdx().x - 1) * blockDim().x + threadIdx().x
     iy = (blockIdx().y - 1) * blockDim().y + threadIdx().y
@@ -110,15 +120,46 @@ function compute_orbital_gpu(n::Int, l::Int, m::Int, N::Int=200, scale::Float64=
     
     @cuda threads=threads blocks=blocks kernel_density(density_gpu, phase_gpu, axis_gpu, Int32(n), Int32(l), Int32(m), Int32(N))
     CUDA.synchronize()
-    
+
     return density_gpu
 end
 
-if CUDA.functional()
+end # @eval
+end
+
+function compute_orbital_cpu(n::Int, l::Int, m::Int, N::Int=100, scale::Float64=4.0)
+    r_max = n^2 * scale
+    axis = collect(range(-r_max, r_max, length=N))
+    density = zeros(Float64, N, N, N)
+    for i in 1:N, j in 1:N, k in 1:N
+        x, y, z = axis[i], axis[j], axis[k]
+        r = max(sqrt(x*x + y*y + z*z), 1e-10)
+        ct = clamp(z / r, -1.0, 1.0)
+        theta = acos(ct)
+        phi = atan(y, x)
+        re, im = psi_nlm(n, l, m, r, theta, phi)
+        density[i, j, k] = re*re + im*im
+    end
+    return density
+end
+
+println("--- BENCHMARK JULIA ---")
+
+# 1. CPU Benchmark (100^3, serial), warmup dulu agar waktu kompilasi JIT tidak ikut terukur
+N_cpu = 100
+println("Menjalankan CPU Benchmark ($(N_cpu)x$(N_cpu)x$(N_cpu) = $(N_cpu^3) voksel)...")
+compute_orbital_cpu(2, 1, 0, 10)  # warmup
+t0 = time()
+compute_orbital_cpu(2, 1, 0, N_cpu)
+t1 = time()
+println("-> Waktu CPU: ", round(t1 - t0, digits=4), " detik\n")
+
+# 2. GPU Benchmark (200^3)
+if CUDA_OK && CUDA.functional()
     println("CUDA is functional! Menjalankan GPU Benchmark (200^3)...")
     # Warmup
     compute_orbital_gpu(2, 1, 0, 10)
-    
+
     t0 = time()
     compute_orbital_gpu(2, 1, 0, 200)
     t1 = time()

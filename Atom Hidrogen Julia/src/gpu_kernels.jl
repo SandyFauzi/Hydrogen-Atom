@@ -1,9 +1,18 @@
 # src/gpu_kernels.jl
 # CUDA kernels untuk komputasi grid 3D fungsi gelombang di GPU
 
-using CUDA
-
 include("wavefunction.jl")
+
+# CUDA opsional: mesin tanpa NVIDIA tetap bisa jalan lewat compute_orbital_cpu
+const CUDA_OK = try
+    @eval using CUDA
+    true
+catch
+    false
+end
+
+if CUDA_OK
+@eval begin
 
 """
 CUDA Kernel: Hitung |ψ|² dan fase pada setiap voxel grid 3D.
@@ -45,11 +54,9 @@ Hitung grid 3D |ψ|² dan fase di GPU, lalu transfer ke CPU.
 function compute_orbital_gpu(n::Int, l::Int, m::Int; N::Int=200, scale::Float32=4f0)
     r_max = Float32(n^2) * scale
     
-    # Buat axis linear [-r_max, +r_max] di GPU
     axis_cpu = range(-r_max, r_max, length=N) |> collect .|> Float32
     axis_gpu = CuArray(axis_cpu)
 
-    # Alokasi output di GPU
     density_gpu = CUDA.zeros(Float32, N, N, N)
     phase_gpu   = CUDA.zeros(Float32, N, N, N)
 
@@ -57,13 +64,11 @@ function compute_orbital_gpu(n::Int, l::Int, m::Int; N::Int=200, scale::Float32=
     threads = (8, 8, 8)
     blocks  = (cld(N, 8), cld(N, 8), cld(N, 8))
 
-    # Jalankan kernel!
     @cuda threads=threads blocks=blocks density_kernel!(
         density_gpu, phase_gpu, axis_gpu,
         Int32(n), Int32(l), Int32(m), Float32(a₀), Int32(N)
     )
 
-    # Sinkronisasi — tunggu GPU selesai
     CUDA.synchronize()
 
     # Transfer GPU → CPU (GLMakie belum support CuArray)
@@ -71,6 +76,12 @@ function compute_orbital_gpu(n::Int, l::Int, m::Int; N::Int=200, scale::Float32=
     phase_cpu   = Array(phase_gpu)
 
     return density_cpu, phase_cpu, axis_cpu
+end
+
+end # @eval
+else
+    compute_orbital_gpu(args...; kwargs...) =
+        error("CUDA tidak tersedia di mesin ini; pakai compute_orbital_cpu")
 end
 
 """

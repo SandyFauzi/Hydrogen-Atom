@@ -35,8 +35,10 @@ def render_to_mp4(n, l, m, duration=10.0, fps=60, filename=None,
     sin_th = np.sqrt(1.0 - cos_th**2)
     phis = np.arctan2(ys, xs)
 
-    omega_scale = 0.02 * np.sign(m)
-    omegas = np.clip(omega_scale / np.maximum(rs**2 * sin_th**2, 0.01), -0.08, 0.08)
+    # Kecepatan sudut Bohmian: omega = hbar*m / (mu * r^2 sin^2(theta)), skala dan clip proporsional m
+    omega_scale = 0.02 * m
+    omega_max = 0.08 * abs(m)
+    omegas = np.clip(omega_scale / np.maximum(rs**2 * sin_th**2, 0.01), -omega_max, omega_max)
     r_sampling = float(n**2) * 4.0 + 5.0
 
     # === SETUP SCENE (offscreen) ===
@@ -89,7 +91,7 @@ def render_to_mp4(n, l, m, duration=10.0, fps=60, filename=None,
             cos_th[t] = max(min(pz / rn, 1.0), -1.0)
             sin_th[t] = math.sqrt(1.0 - cos_th[t]**2)
             phis[t] = math.atan2(py, px)
-            omegas[t] = max(min(omega_scale / max(rn**2 * sin_th[t]**2, 0.01), 0.08), -0.08)
+            omegas[t] = max(min(omega_scale / max(rn**2 * sin_th[t]**2, 0.01), omega_max), -omega_max)
 
         cloud.points = np.column_stack([xs, ys, zs])
         cloud["prob"] = probs.astype(np.float32)

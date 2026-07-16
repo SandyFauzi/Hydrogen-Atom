@@ -42,8 +42,10 @@ function render_to_mp4(n::Int, l::Int, m::Int;
     sin_th = sin.(thetas)
     cos_th = cos.(thetas)
 
-    omega_scale = 0.02 * sign(m)
-    omegas = Float64[clamp(omega_scale / max(rs[i]^2 * sin_th[i]^2, 0.01), -0.08, 0.08) for i in 1:N_particles]
+    # Kecepatan sudut Bohmian: omega = hbar*m / (mu * r^2 sin^2(theta)), skala dan clip proporsional m
+    omega_scale = 0.02 * m
+    omega_max = 0.08 * abs(m)
+    omegas = Float64[clamp(omega_scale / max(rs[i]^2 * sin_th[i]^2, 0.01), -omega_max, omega_max) for i in 1:N_particles]
     r_max_vis = Float64(n^2) * 4.0
     r_sampling = Float64(n^2) * 4.0 + 5.0  # radius maks partikel
 
@@ -132,7 +134,7 @@ function render_to_mp4(n::Int, l::Int, m::Int;
             cos_th[target] = clamp(pz / r_new, -1.0, 1.0)
             sin_th[target] = sqrt(1.0 - cos_th[target]^2)
             phis[target] = atan(py, px)
-            omegas[target] = clamp(omega_scale / max(r_new^2 * sin_th[target]^2, 0.01), -0.08, 0.08)
+            omegas[target] = clamp(omega_scale / max(r_new^2 * sin_th[target]^2, 0.01), -omega_max, omega_max)
         end
 
         notify(positions)

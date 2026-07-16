@@ -1,14 +1,13 @@
 import time
 import numpy as np
 import math
-from numba import cuda
 import sys
 import os
 
 # Add src to path
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from src.wavefunction import psi_nlm
-from src.gpu_kernels import compute_orbital_gpu
+from src.gpu_kernels import compute_orbital_gpu, GPU_AVAILABLE
 
 def compute_orbital_cpu(n, l, m, N=100, scale=4.0):
     r_max = n**2 * scale
@@ -37,19 +36,23 @@ if __name__ == "__main__":
     # 1. CPU Benchmark (100^3)
     N_cpu = 100
     print(f"Menjalankan CPU Benchmark ({N_cpu}x{N_cpu}x{N_cpu} = {N_cpu**3} voksel)...")
+    compute_orbital_cpu(2, 1, 0, N=10)  # warmup: kompilasi numba psi_nlm tidak ikut terukur
     start = time.time()
     compute_orbital_cpu(2, 1, 0, N=N_cpu)
     cpu_time = time.time() - start
     print(f"-> Waktu CPU: {cpu_time:.4f} detik\n")
     
     # 2. GPU Benchmark (200^3)
-    N_gpu = 200
-    print(f"Menjalankan GPU Benchmark ({N_gpu}x{N_gpu}x{N_gpu} = {N_gpu**3} voksel)...")
-    # Warmup kernel
-    compute_orbital_gpu(2, 1, 0, N=10)
-    
-    start = time.time()
-    compute_orbital_gpu(2, 1, 0, N=N_gpu)
-    gpu_time = time.time() - start
-    print(f"-> Waktu GPU: {gpu_time:.4f} detik")
+    if GPU_AVAILABLE:
+        N_gpu = 200
+        print(f"Menjalankan GPU Benchmark ({N_gpu}x{N_gpu}x{N_gpu} = {N_gpu**3} voksel)...")
+        # Warmup kernel
+        compute_orbital_gpu(2, 1, 0, N=10)
+
+        start = time.time()
+        compute_orbital_gpu(2, 1, 0, N=N_gpu)
+        gpu_time = time.time() - start
+        print(f"-> Waktu GPU: {gpu_time:.4f} detik")
+    else:
+        print("GPU tidak tersedia - benchmark GPU dilewati.")
     

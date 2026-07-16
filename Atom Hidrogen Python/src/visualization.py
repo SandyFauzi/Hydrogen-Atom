@@ -37,8 +37,14 @@ def sample_particles(n, l, m, N_particles):
             xs[collected] = r * math.sin(theta) * math.cos(phi)
             ys[collected] = r * math.sin(theta) * math.sin(phi)
             zs[collected] = r * math.cos(theta)
-            probs[collected] = p / max_prob
+            # Warna pakai |psi|^2 lokal; pdf gabungan (r^2 sin theta) bikin
+            # partikel dekat sumbu z gelap -> celah palsu di visual
+            probs[collected] = probability_density(n, l, m, r, theta, phi)
             collected += 1
+    max_d = probs.max()
+    if max_d > 0.0:
+        for i in range(N_particles):
+            probs[i] = (probs[i] / max_d) ** 0.4
     return xs, ys, zs, probs
 
 # ==============================================================
@@ -82,8 +88,10 @@ def render_orbital_dynamic(n, l, m, N_particles=50000):
     sin_th = np.sqrt(1.0 - cos_th**2)
     phis = np.arctan2(ys, xs)
 
-    omega_scale = 0.02 * np.sign(m)
-    omegas = np.clip(omega_scale / np.maximum(rs**2 * sin_th**2, 0.01), -0.08, 0.08)
+    # Kecepatan sudut Bohmian: omega = hbar*m / (mu * r^2 sin^2(theta)), skala dan clip proporsional m
+    omega_scale = 0.02 * m
+    omega_max = 0.08 * abs(m)
+    omegas = np.clip(omega_scale / np.maximum(rs**2 * sin_th**2, 0.01), -omega_max, omega_max)
     r_max_vis = float(n**2) * 4.0
 
     # === Setup PyVista ===
@@ -155,7 +163,7 @@ def render_orbital_dynamic(n, l, m, N_particles=50000):
         cos_th[targets] = np.clip(pz / rn, -1.0, 1.0)
         sin_th[targets] = np.sqrt(1.0 - cos_th[targets]**2)
         phis[targets] = np.arctan2(py, px)
-        omegas[targets] = np.clip(omega_scale / np.maximum(rn**2 * sin_th[targets]**2, 0.01), -0.08, 0.08)
+        omegas[targets] = np.clip(omega_scale / np.maximum(rn**2 * sin_th[targets]**2, 0.01), -omega_max, omega_max)
 
         cloud.points = np.column_stack([xs, ys, zs])
         cloud["prob"] = probs.astype(np.float32)
